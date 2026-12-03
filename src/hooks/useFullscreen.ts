@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Whether a view fills the screen, with the ways in and out. The view is an
@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
  */
 export function useFullscreen() {
   const [fullscreen, setFullscreen] = useState(false);
+  const requested = useRef(false);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -28,6 +29,7 @@ export function useFullscreen() {
     };
     document.addEventListener("fullscreenchange", follow);
     return () => {
+      requested.current = false;
       document.removeEventListener("fullscreenchange", follow);
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
@@ -40,9 +42,22 @@ export function useFullscreen() {
     // Called from the click itself: a browser grants fullscreen only inside a
     // user gesture. A refusal leaves the overlay, which is the view regardless.
     enter: () => {
+      requested.current = true;
       setFullscreen(true);
-      document.documentElement.requestFullscreen?.().catch(() => {});
+      document.documentElement
+        .requestFullscreen?.()
+        .then(() => {
+          // Entry can finish after the overlay closed or unmounted. Its cleanup
+          // could not exit a fullscreen request that was still pending then.
+          if (!requested.current && document.fullscreenElement) {
+            return document.exitFullscreen();
+          }
+        })
+        .catch(() => {});
     },
-    exit: () => setFullscreen(false),
+    exit: () => {
+      requested.current = false;
+      setFullscreen(false);
+    },
   };
 }
